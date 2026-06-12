@@ -1,0 +1,48 @@
+---
+- name: Prepare output file
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Reset success IP list
+      ansible.builtin.copy:
+        dest: "{{ playbook_dir }}/ok_ips.txt"
+        content: ""
+        mode: "0644"
+
+- name: Check SSH credential on target hosts
+  hosts: ssh_targets
+  gather_facts: false
+  any_errors_fatal: false
+  tasks:
+    - name: Test SSH login with ping
+      ansible.builtin.ping:
+      register: ping_result
+      ignore_unreachable: true
+      ignore_errors: true
+
+    - name: Print OK when SSH succeeds
+      ansible.builtin.debug:
+        msg: "OK - SSH success for {{ hostvars[inventory_hostname].ansible_host | default(inventory_hostname) }}"
+      when: ping_result is succeeded
+
+    - name: Append successful IP to file
+      ansible.builtin.lineinfile:
+        path: "{{ playbook_dir }}/ok_ips.txt"
+        line: "{{ hostvars[inventory_hostname].ansible_host | default(inventory_hostname) }}"
+        create: true
+        insertafter: EOF
+      delegate_to: localhost
+      when: ping_result is succeeded
+
+- name: Show final successful IP list
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Read successful IP list
+      ansible.builtin.slurp:
+        src: "{{ playbook_dir }}/ok_ips.txt"
+      register: ok_file
+
+    - name: Print successful IP list
+      ansible.builtin.debug:
+        msg: "{{ ok_file.content | b64decode }}"
